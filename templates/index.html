@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockTracker - Seguimiento de Empresas Cotizadas</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    
+    <!-- Axios for HTTP requests -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    
+    <!-- Plotly.js for charts -->
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+</head>
+<body>
+    <div id="app">
+    {% raw %}
+        <!-- Navigation -->
+        <nav class="navbar">
+            <div class="container">
+                <div class="nav-container">
+                    <a href="#" class="nav-brand">
+                        <i class="fas fa-chart-line"></i>
+                        <span>StockTracker</span>
+                    </a>
+                    
+                    <ul class="nav-links">
+                        <li><a href="#" class="nav-link" :class="{ active: currentTab === 'dashboard' }" @click.prevent="currentTab = 'dashboard'">Dashboard</a></li>
+                        <li><a href="#" class="nav-link" :class="{ active: currentTab === 'companies' }" @click.prevent="currentTab = 'companies'">Empresas</a></li>
+                        <li><a href="#" class="nav-link" :class="{ active: currentTab === 'alerts' }" @click.prevent="currentTab = 'alerts'">Alertas</a></li>
+                        <li><a href="#" class="nav-link" :class="{ active: currentTab === 'news' }" @click.prevent="currentTab = 'news'">Noticias</a></li>
+                    </ul>
+                    
+                    <div class="nav-actions">
+                        <button class="btn btn-ghost" @click="toggleTheme" :title="isDark ? 'Modo claro' : 'Modo oscuro'">
+                            <i :class="isDark ? 'fas fa-sun' : 'fas fa-moon'"></i>
+                        </button>
+                        <button class="btn btn-primary" @click="showAddCompanyModal = true">
+                            <i class="fas fa-plus"></i>
+                            <span class="hidden sm:inline">Añadir Empresa</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="container">
+                
+                <!-- Dashboard Tab -->
+                <div v-if="currentTab === 'dashboard'" class="space-y-6">
+                    <!-- Market Indices -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="stat-card" v-for="(index, symbol) in marketIndices" :key="symbol">
+                            <div class="stat-header">
+                                <div>
+                                    <div class="stat-title">{{ index.name }}</div>
+                                    <div class="stat-value">{{ formatPrice(index.price) }}</div>
+                                </div>
+                                <div class="stat-icon" :class="getChangeClass(index.change)">
+                                    <i :class="index.change >= 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down'"></i>
+                                </div>
+                            </div>
+                            <div class="stat-change" :class="index.change >= 0 ? 'positive' : 'negative'">
+                                <span>{{ formatChange(index.change) }}</span>
+                                <span>({{ index.change_percent }}%)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Dashboard Stats -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">Total Empresas</div>
+                                <div class="stat-icon primary">
+                                    <i class="fas fa-building"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.total_companies || 0 }}</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">Alertas Activas</div>
+                                <div class="stat-icon warning">
+                                    <i class="fas fa-bell"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.total_alerts || 0 }}</div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">Noticias Guardadas</div>
+                                <div class="stat-icon success">
+                                    <i class="fas fa-bookmark"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.saved_news || 0 }}</div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Companies -->
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Mis Empresas</h2>
+                                <p class="card-subtitle">Precios en tiempo real</p>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div v-if="loading.companies" class="loading">
+                                <div class="spinner"></div>
+                            </div>
+                            <div v-else-if="companies.length === 0" class="empty-state">
+                                <i class="fas fa-building"></i>
+                                <h3>No hay empresas</h3>
+                                <p>Añade tu primera empresa para comenzar a hacer seguimiento</p>
+                                <button class="btn btn-primary" @click="showAddCompanyModal = true">
+                                    <i class="fas fa-plus"></i>
+                                    Añadir Empresa
+                                </button>
+                            </div>
+                            <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <div class="company-card" v-for="company in companiesWithPrices" :key="company.id">
+                                    <div class="company-header">
+                                        <div class="company-info">
+                                            <h3>{{ company.symbol }}</h3>
+                                            <p>{{ company.name }}</p>
+                                        </div>
+                                        <div class="company-price">
+                                            <div class="price">{{ formatPrice(company.current_price) }}</div>
+                                            <div class="change" :class="company.change >= 0 ? 'positive' : 'negative'">
+                                                <i :class="company.change >= 0 ? 'fas fa-arrow-up' : 'fas fa-arrow-down'"></i>
+                                                <span>{{ formatChange(company.change) }} ({{ formatPercentage(company.change_percent) }}%)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="company-meta">
+                                        <div class="company-meta-item">
+                                            <span class="company-meta-label">Volumen</span>
+                                            <span class="company-meta-value">{{ formatVolume(company.volume) }}</span>
+                                        </div>
+                                        <div class="company-meta-item">
+                                            <span class="company-meta-label">Sector</span>
+                                            <span class="company-meta-value">{{ company.sector || 'N/A' }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-4 flex gap-2">
+                                        <button class="btn btn-sm btn-outline flex-1" @click="viewCompanyDetails(company)">
+                                            <i class="fas fa-chart-line"></i>
+                                            Detalles
+                                        </button>
+                                        <button class="btn btn-sm btn-ghost" @click="removeCompany(company.id)" title="Eliminar">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Companies Tab -->
+                <div v-if="currentTab === 'companies'" class="space-y-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Gestión de Empresas</h2>
+                                <p class="card-subtitle">Añade, edita y elimina empresas de tu portfolio</p>
+                            </div>
+                            <button class="btn btn-primary" @click="showAddCompanyModal = true">
+                                <i class="fas fa-plus"></i>
+                                Añadir Empresa
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div v-if="loading.companies" class="loading">
+                                <div class="spinner"></div>
+                            </div>
+                            <div v-else-if="companies.length === 0" class="empty-state">
+                                <i class="fas fa-building"></i>
+                                <h3>No hay empresas</h3>
+                                <p>Añade tu primera empresa para comenzar</p>
+                            </div>
+                            <div v-else class="table-container">
+                                <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th>Símbolo</th>
+                                            <th>Nombre</th>
+                                            <th>Sector</th>
+                                            <th>Precio Actual</th>
+                                            <th>Cambio</th>
+                                            <th>Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="company in companiesWithPrices" :key="company.id">
+                                            <td>
+                                                <strong>{{ company.symbol }}</strong>
+                                            </td>
+                                            <td>{{ company.name }}</td>
+                                            <td>
+                                                <span class="badge badge-secondary">{{ company.sector || 'N/A' }}</span>
+                                            </td>
+                                            <td>{{ formatPrice(company.current_price) }}</td>
+                                            <td>
+                                                <span class="badge" :class="company.change >= 0 ? 'badge-success' : 'badge-danger'">
+                                                    {{ formatChange(company.change) }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div class="flex gap-2">
+                                                    <button class="btn btn-sm btn-outline" @click="viewCompanyDetails(company)">
+                                                        <i class="fas fa-chart-line"></i>
+                                                    </button>
+                                                    <button class="btn btn-sm btn-ghost" @click="removeCompany(company.id)">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alerts Tab -->
+                <div v-if="currentTab === 'alerts'" class="space-y-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Alertas</h2>
+                                <p class="card-subtitle">Configura notificaciones para cambios de precio y otros eventos</p>
+                            </div>
+                            <button class="btn btn-primary" @click="showCreateAlertModal = true">
+                                <i class="fas fa-plus"></i>
+                                Nueva Alerta
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div v-if="loading.alerts" class="loading">
+                                <div class="spinner"></div>
+                            </div>
+                            <div v-else-if="alerts.length === 0" class="empty-state">
+                                <i class="fas fa-bell"></i>
+                                <h3>No hay alertas</h3>
+                                <p>Crea tu primera alerta para recibir notificaciones</p>
+                            </div>
+                            <div v-else class="space-y-4">
+                                <div class="card" v-for="alert in alertsWithCompany" :key="alert.id">
+                                    <div class="card-body">
+                                        <div class="flex justify-between items-start">
+                                            <div>
+                                                <h4 class="font-semibold text-lg">{{ alert.company_symbol }} - {{ alert.company_name }}</h4>
+                                                <p class="text-sm text-gray-500 mt-1">
+                                                    <span class="badge" :class="getAlertTypeClass(alert.alert_type)">
+                                                        {{ getAlertTypeLabel(alert.alert_type) }}
+                                                    </span>
+                                                    <span v-if="alert.target_price" class="ml-2">
+                                                        Objetivo: {{ formatPrice(alert.target_price) }}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                            <div class="flex gap-2">
+                                                <button class="btn btn-sm btn-outline" @click="editAlert(alert)">
+                                                    <i class="fas fa-edit"></i>
+                                                </button>
+                                                <button class="btn btn-sm btn-danger" @click="deleteAlert(alert.id)">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- News Tab -->
+                <div v-if="currentTab === 'news'" class="space-y-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="card-title">Noticias</h2>
+                                <p class="card-subtitle">Últimas noticias de tus empresas</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button class="btn btn-outline" @click="currentNewsFilter = 'all'" :class="{ 'btn-primary': currentNewsFilter === 'all' }">
+                                    Todas
+                                </button>
+                                <button class="btn btn-outline" @click="currentNewsFilter = 'saved'" :class="{ 'btn-primary': currentNewsFilter === 'saved' }">
+                                    Guardadas
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div v-if="loading.news" class="loading">
+                                <div class="spinner"></div>
+                            </div>
+                            <div v-else-if="filteredNews.length === 0" class="empty-state">
+                                <i class="fas fa-newspaper"></i>
+                                <h3>No hay noticias</h3>
+                                <p>Añade empresas para ver sus noticias</p>
+                            </div>
+                            <div v-else class="space-y-4">
+                                <div class="card" v-for="item in filteredNews" :key="item.id">
+                                    <div class="card-body">
+                                        <div class="flex justify-between items-start">
+                                            <div class="flex-1">
+                                                <h4 class="font-semibold text-lg leading-tight">{{ item.title }}</h4>
+                                                <p class="text-sm text-gray-600 mt-2">{{ item.summary }}</p>
+                                                <div class="flex items-center gap-4 mt-3 text-xs text-gray-500">
+                                                    <span>{{ item.source }}</span>
+                                                    <span>{{ formatDate(item.published_at) }}</span>
+                                                    <span v-if="item.sentiment" class="badge" :class="getSentimentClass(item.sentiment)">
+                                                        {{ item.sentiment }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div class="flex gap-2 ml-4">
+                                                <button class="btn btn-sm btn-ghost" @click="toggleNewsSaved(item)" :title="item.is_saved ? 'Quitar de guardados' : 'Guardar'">
+                                                    <i :class="item.is_saved ? 'fas fa-bookmark' : 'far fa-bookmark'"></i>
+                                                </button>
+                                                <a class="btn btn-sm btn-outline" :href="item.url" target="_blank">
+                                                    <i class="fas fa-external-link-alt"></i>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Add Company Modal -->
+        <div v-if="showAddCompanyModal" class="modal-overlay" @click.self="showAddCompanyModal = false">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Añadir Empresa</h3>
+                    <button class="modal-close" @click="showAddCompanyModal = false">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form @submit.prevent="addCompany">
+                        <div class="form-group">
+                            <label class="form-label">Símbolo</label>
+                            <input type="text" class="form-input" v-model="newCompanySymbol" placeholder="Ej: AAPL, GOOGL, MSFT" required>
+                            <small class="text-gray-500">Introduce el símbolo bursátil de la empresa</small>
+                        </div>
+                        
+                        <!-- Search Results -->
+                        <div v-if="searchResults.length > 0" class="mt-4">
+                            <h4 class="font-semibold mb-2">Resultados de búsqueda:</h4>
+                            <div class="space-y-2 max-h-48 overflow-auto">
+                                <div v-for="result in searchResults" :key="result.symbol" 
+                                     class="p-3 border rounded-lg cursor-pointer hover:bg-gray-50"
+                                     @click="selectSearchResult(result)">
+                                    <div class="font-medium">{{ result.symbol }} - {{ result.name }}</div>
+                                    <div class="text-sm text-gray-500">{{ result.region }} - {{ result.currency }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="showAddCompanyModal = false">Cancelar</button>
+                    <button class="btn btn-primary" @click="searchCompany" :disabled="!newCompanySymbol">
+                        <i class="fas fa-search"></i>
+                        Buscar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Alert Modal -->
+        <div v-if="showCreateAlertModal" class="modal-overlay" @click.self="showCreateAlertModal = false">
+            <div class="modal">
+                <div class="modal-header">
+                    <h3 class="modal-title">Crear Alerta</h3>
+                    <button class="modal-close" @click="showCreateAlertModal = false">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form @submit.prevent="createAlert">
+                        <div class="form-group">
+                            <label class="form-label">Empresa</label>
+                            <select class="form-input form-select" v-model="newAlert.company_id" required>
+                                <option value="">Selecciona una empresa</option>
+                                <option v-for="company in companies" :key="company.id" :value="company.id">
+                                    {{ company.symbol }} - {{ company.name }}
+                                </option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label class="form-label">Tipo de Alerta</label>
+                            <select class="form-input form-select" v-model="newAlert.alert_type" required>
+                                <option value="price_up">Precio sube a</option>
+                                <option value="price_down">Precio baja a</option>
+                                <option value="volume_spike">Pico de volumen</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group" v-if="newAlert.alert_type.includes('price')">
+                            <label class="form-label">Precio Objetivo</label>
+                            <input type="number" step="0.01" class="form-input" v-model="newAlert.target_price" placeholder="0.00" required>
+                        </div>
+                        
+                        <div class="form-group">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="notifyBrowser" v-model="newAlert.notify_browser">
+                                <label class="form-label" for="notifyBrowser">Notificación en navegador</label>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="showCreateAlertModal = false">Cancelar</button>
+                    <button class="btn btn-primary" @click="createAlert" :disabled="!newAlert.company_id || !newAlert.alert_type">
+                        Crear Alerta
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Company details now on a dedicated page: /company/<id> -->
+    {% endraw %}
+    </div>
+
+    <!-- App JavaScript -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

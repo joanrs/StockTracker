@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalles Empresa - StockTracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <script>
+        // Load theme BEFORE rendering anything
+        const savedTheme = localStorage.getItem('theme');
+        let isDark = false;
+        if (savedTheme) {
+            isDark = savedTheme === 'dark';
+        } else {
+            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        if (isDark) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
+</head>
+
+<body class="transition-colors">
+    <nav class="navbar mb-0">
+        <div class="container mx-auto flex items-center justify-between">
+            <a href="/" class="flex items-center gap-2 text-inherit hover:text-blue-600 transition-colors">
+                <i class="fas fa-arrow-left"></i>
+                <span>Volver</span>
+            </a>
+            <h1 id="companyTitle" class="text-lg font-semibold">Cargando...</h1>
+            <div class="w-10"></div> <!-- Spacer to keep title centered -->
+        </div>
+    </nav>
+    <main class="container mx-auto p-4 md:p-6">
+        <!-- Gráfico - Ancho completo -->
+        <section class="card p-4 mb-6">
+            <div class="flex flex-wrap justify-between items-center gap-4 mb-4">
+                <h2 class="font-semibold text-primary">Gráfico de precios (Último año)</h2>
+                <div class="flex bg-tertiary p-1 rounded-lg">
+                    <button id="btnLine"
+                        class="px-4 py-1 rounded-md text-xs font-medium transition-all bg-primary-color text-white shadow-sm">Línea</button>
+                    <button id="btnCandle"
+                        class="px-4 py-1 rounded-md text-xs font-medium transition-all text-secondary hover:text-primary">Velas</button>
+                </div>
+            </div>
+            <div id="priceChart" style="height: 500px; width: 100%;"></div>
+        </section>
+
+        <!-- Noticias - Debajo del gráfico -->
+        <aside class="card p-4">
+            <h2 class="font-semibold mb-3 text-primary">Noticias recientes</h2>
+            <div id="newsList" class="space-y-3">
+                <p class="text-sm text-secondary">Cargando noticias...</p>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        const COMPANY_ID = {{ company_id }};
+
+        // Get theme state
+        const getIsDark = () => {
+            const theme = document.documentElement.getAttribute('data-theme');
+            return theme === 'dark';
+        };
+
+        const formatDate = (dateString) => {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            return date.toLocaleString('es-ES', { year: 'numeric', month: 'short', day: 'numeric' });
+        };
+
+        const fetchCompany = async () => {
+            try {
+                const resp = await axios.get('/api/companies');
+                const company = resp.data.find(c => c.id === COMPANY_ID);
+                return company || null;
+            } catch (err) {
+                console.error('Error fetching company list:', err);
+                return null;
+            }
+        };
+
+        const fetchPrices = async () => {
+            try {
+                const resp = await axios.get(`/api/companies/${COMPANY_ID}/prices?days=365`);
+                return resp.data;
+            } catch (err) {
+                console.error('Error fetching prices:', err);
+                return [];
+            }
+        };
+
+        const fetchNews = async () => {
+            try {
+                const resp = await axios.get(`/api/companies/${COMPANY_ID}/news`);
+                return resp.data;
+            } catch (err) {
+                console.error('Error fetching news:', err);
+                return [];
+            }
+        };
+
+        let globalPrices = [];
+        let globalCompany = null;
+        let chartType = 'line'; // 'line' or 'candle'
+
+        const renderChart = (company, prices) => {
+            if (!prices || prices.length === 0) {
+                document.getElementById('priceChart').innerHTML = '<p class="text-sm text-secondary text-center p-4">No hay datos de precios disponibles.</p>';
+                return;
+            }
+
+            const isDark = getIsDark();
+            const dates = prices.map(p => p.date);
+            const closePrices = prices.map(p => p.close_price);
+            const volumes = prices.map(p => p.volume);
+
+            let trace1;
+            if (chartType === 'candle') {
+                trace1 = {
+                    x: dates,
+                    close: closePrices,
+                    high: prices.map(p => p.high_price),
+                    low: prices.map(p => p.low_price),
+                    open: prices.map(p => p.open_price),
+                    type: 'candlestick',
+                    name: 'OHLC',
+                    increasing: { line: { color: '#10b981' } }, // Green
+                    decreasing: { line: { color: '#ef4444' } }, // Red
+                };
+            } else {
+                trace1 = {
+                    x: dates,
+                    y: closePrices,
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: 'Cierre',
+                    line: { color: '#2563eb', width: 2 }
+                };
+            }
+
+            const trace2 = {
+                x: dates,
+                y: volumes,
+                type: 'bar',
+                name: 'Volumen',
+                yaxis: 'y2',
+                opacity: 0.3,
+                marker: { color: isDark ? '#94a3b8' : '#64748b' }
+            };
+
+            const layout = {
+                title: `${company.symbol} - Último año`,
+                xaxis: {
+                    title: 'Fecha',
+                    gridcolor: isDark ? '#334155' : '#e2e8f0',
+                    zerolinecolor: isDark ? '#334155' : '#e2e8f0',
+                    rangeslider: { visible: false }
+                },
+                yaxis: {
+                    title: 'Precio ($)',
+                    side: 'left',
+                    gridcolor: isDark ? '#334155' : '#e2e8f0',
+                    zerolinecolor: isDark ? '#334155' : '#e2e8f0',
+                    fixedrange: false
+                },
+                yaxis2: {
+                    title: 'Volumen',
+                    side: 'right',
+                    overlaying: 'y',
+                    gridcolor: 'transparent',
+                    zerolinecolor: 'transparent'
+                },
+                showlegend: true,
+                legend: {
+                    orientation: 'h',
+                    y: -0.2
+                },
+                plot_bgcolor: 'transparent',
+                paper_bgcolor: 'transparent',
+                font: {
+                    color: isDark ? '#f8fafc' : '#1e293b',
+                    family: 'system-ui, -apple-system, sans-serif'
+                },
+                margin: { l: 60, r: 80, t: 80, b: 80 }
+            };
+
+            const config = {
+                responsive: true,
+                displayModeBar: true,
+                displaylogo: false,
+                modeBarOrientation: 'h',
+                modeBarButtonsToRemove: ['lasso2d', 'select2d'],
+                toImageButtonOptions: {
+                    format: 'png',
+                    filename: `${company.symbol}_chart.png`,
+                    height: 800,
+                    width: 1200,
+                    scale: 2
+                }
+            };
+
+            // Fix for modebar overlap: use CSS or specific plotly layout options if available
+            // Alternatively, increase right margin even more if needed
+            layout.margin.r = 100;
+
+            Plotly.newPlot('priceChart', [trace1, trace2], layout, config);
+        };
+
+        const updateChartButtons = () => {
+            const btnLine = document.getElementById('btnLine');
+            const btnCandle = document.getElementById('btnCandle');
+
+            if (chartType === 'line') {
+                btnLine.className = 'px-4 py-1 rounded-md text-xs font-medium transition-all bg-primary-color text-white shadow-sm';
+                btnCandle.className = 'px-4 py-1 rounded-md text-xs font-medium transition-all text-secondary hover:text-primary';
+            } else {
+                btnCandle.className = 'px-4 py-1 rounded-md text-xs font-medium transition-all bg-primary-color text-white shadow-sm';
+                btnLine.className = 'px-4 py-1 rounded-md text-xs font-medium transition-all text-secondary hover:text-primary';
+            }
+        };
+
+        document.getElementById('btnLine').addEventListener('click', () => {
+            chartType = 'line';
+            updateChartButtons();
+            renderChart(globalCompany, globalPrices);
+        });
+
+        document.getElementById('btnCandle').addEventListener('click', () => {
+            chartType = 'candle';
+            updateChartButtons();
+            renderChart(globalCompany, globalPrices);
+        });
+
+        const renderNews = (news) => {
+            const container = document.getElementById('newsList');
+            container.innerHTML = '';
+            if (!news || news.length === 0) {
+                container.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">No hay noticias recientes.</p>';
+                return;
+            }
+
+            news.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'card p-4 hover:shadow-md transition-shadow';
+                el.innerHTML = `
+                    <h3 class="font-semibold text-sm">${item.title}</h3>
+                    <p class="text-xs text-secondary mt-2">${item.summary || ''}</p>
+                    <div class="flex items-center gap-2 text-xs text-secondary mt-3 flex-wrap">
+                        <span class="font-medium">${item.source || ''}</span>
+                        <span>·</span>
+                        <span>${formatDate(item.published_at)}</span>
+                        <a href="${item.url || '#'}" target="_blank" class="ml-auto text-primary-color hover:underline">Leer más</a>
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        };
+
+        (async () => {
+            try {
+                const company = await fetchCompany();
+                if (!company) {
+                    document.getElementById('companyTitle').textContent = 'Empresa no encontrada';
+                    document.getElementById('priceChart').innerHTML = '<p class="text-sm text-gray-500">No se pudo cargar la empresa.</p>';
+                    return;
+                }
+
+                document.getElementById('companyTitle').textContent = `${company.symbol} - ${company.name}`;
+
+                const [prices, news] = await Promise.all([fetchPrices(), fetchNews()]);
+
+                console.log('Company:', company);
+                console.log('Prices loaded:', prices.length, 'items');
+                console.log('News loaded:', news.length, 'items');
+
+                globalCompany = company;
+                globalPrices = prices;
+
+                renderChart(company, prices);
+                renderNews(news);
+            } catch (error) {
+                console.error('Error loading company details:', error);
+                document.getElementById('priceChart').innerHTML = '<p class="text-sm text-red-500">Error al cargar los datos.</p>';
+            }
+        })();
+    </script>
+</body>
+
+</html>
