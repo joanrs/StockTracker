@@ -6,8 +6,8 @@ Una guía rápida para empezar con StockTracker en 5 minutos.
 
 ```bash
 # 1. Clonar y entrar
-git clone https://github.com/tu-usuario/StockTrackerKimi.git
-cd StockTrackerKimi
+git clone https://github.com/tu-usuario/StockTracker.git
+cd StockTracker
 
 # 2. Crear entorno virtual
 python -m venv venv

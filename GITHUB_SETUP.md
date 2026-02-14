@@ -59,26 +59,7 @@ seed_prices.py      - Script de datos de prueba
 5. **1 año de datos históricos** al agregar empresa
 6. **Documentación completa** para GitHub
 
-## 🚀 Cómo Subir a GitHub
 
-### Opción A: Repositorio Existente
-```bash
-cd /home/joan/devgpt/StockTrackerKimi
-git add .
-git commit -m "docs: Complete project documentation and GitHub setup"
-git push origin main
-```
-
-### Opción B: Nuevo Repositorio
-```bash
-cd /home/joan/devgpt/StockTrackerKimi
-git init
-git add .
-git commit -m "Initial commit: StockTracker v1.0.0"
-git remote add origin https://github.com/TU-USUARIO/StockTrackerKimi.git
-git branch -M main
-git push -u origin main
-```
 
 ## 📁 Estructura Final
 

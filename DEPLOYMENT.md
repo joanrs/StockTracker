@@ -14,8 +14,8 @@ Este documento proporciona instrucciones para desplegar StockTracker en diferent
 ### Desarrollo
 ```bash
 # 1. Clonar y configurar
-git clone https://github.com/tu-usuario/StockTrackerKimi.git
-cd StockTrackerKimi
+git clone https://github.com/tu-usuario/StockTracker.git
+cd StockTracker
 python -m venv venv
 source venv/bin/activate
 
