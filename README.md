@@ -70,9 +70,13 @@
 
 ### 1. Clonar el repositorio
 ```bash
-git clone https://github.com/tu-usuario/StockTrackerKimi.git
-cd StockTrackerKimi
+git clone https://github.com/tu-usuario/StockTracker.git
+cd StockTracker
 ```
+
+## 🏷️ GitHub Topics
+`python` · `flask` · `stock-market` · `portfolio-tracker` · `financial-analysis` · `plotly` · `vuejs` · `tailwindcss` · `candlestick-chart` · `investing` · `rest-api` · `stock-tracker`
+
 
 ### 2. Crear entorno virtual
 ```bash
@@ -288,7 +292,7 @@ Este proyecto está bajo licencia MIT. Ver archivo `LICENSE` para más detalles.
 
 ## 👨‍💻 Autor
 
-**Joan Pérez** - Desarrollo inicial
+**Joan Serra** - Desarrollo inicial
 
 ## 🙋 Soporte
 

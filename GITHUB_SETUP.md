@@ -61,6 +61,12 @@ seed_prices.py      - Script de datos de prueba
 
 
 
+## 🏷️ GitHub Topics Recomendados
+
+Copia y pega estos tags en la sección "About" de tu repositorio de GitHub para mejorar su visibilidad:
+
+`python` `flask` `stock-market` `portfolio-tracker` `financial-analysis` `plotly` `vuejs` `tailwindcss` `candlestick-chart` `investing` `rest-api` `stock-tracker`
+
 ## 📁 Estructura Final
 
 ```
